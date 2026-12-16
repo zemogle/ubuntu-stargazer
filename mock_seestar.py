@@ -79,8 +79,10 @@ MOCK_STORAGE_DIR = os.path.join(
     os.path.dirname(os.path.abspath(__file__)), "mock_storage"
 )
 
+LOG_LEVEL = os.environ.get("LOG_LEVEL", "INFO").upper()
+
 logging.basicConfig(
-    level=logging.INFO,
+    level=getattr(logging, LOG_LEVEL, logging.INFO),
     format="[%(asctime)s] [%(levelname)s] [%(name)s] %(message)s",
     datefmt="%H:%M:%S",
 )
@@ -354,7 +356,9 @@ class DiscoveryProtocol(asyncio.DatagramProtocol):
         }
         if self.transport:
             self.transport.sendto(json.dumps(reply).encode("utf-8"), addr)
-            logger.debug(f"[UDP Discovery] Replied to probe from {addr}")
+            logger.info(
+                f"[UDP Discovery] Probe from {addr[0]}:{addr[1]} -> replied with sn={telescope_state.device.sn} ({telescope_state.device.product_model})"
+            )
 
     def error_received(self, exc: Exception) -> None:
         logger.error(f"[UDP Discovery] Socket error: {exc}")
@@ -362,11 +366,13 @@ class DiscoveryProtocol(asyncio.DatagramProtocol):
 
 # TCP JSON-RPC Control Server
 async def handle_rpc_request(
-    req: JSONRPCRequest, conn_context: dict[str, Any]
+    req: JSONRPCRequest, conn_context: dict[str, Any], peer: Any = None
 ) -> JSONRPCResponse:
     """Process a single JSON-RPC request and return a strongly-typed response."""
     method = req.method
     params = req.params
+    peer_str = f"{peer[0]}:{peer[1]}" if peer else "unknown"
+    logger.info(f"[TCP JSON-RPC] ({peer_str}) Method: {method}, Params: {params}")
     result: Any = "ok"
     code = 0
 
@@ -438,8 +444,10 @@ async def handle_rpc_request(
     elif method in ("scope_move_to_horizon", "scope_park"):
         result = "ok"
     else:
-        logger.warning(f"[TCP JSON-RPC] Unhandled method: {method}")
+        logger.warning(f"[TCP JSON-RPC] ({peer_str}) Unhandled method: {method}")
         result = "ok"
+
+    logger.debug(f"[TCP JSON-RPC] ({peer_str}) -> Result: {result}")
 
     return JSONRPCResponse(
         id=req.id,
@@ -470,10 +478,12 @@ async def tcp_client_handler(
             try:
                 req = JSONRPCRequest.model_validate_json(line)
             except (ValueError, ValidationError) as exc:
-                logger.debug(f"[TCP JSON-RPC] Malformed request: {exc}")
+                logger.warning(
+                    f"[TCP JSON-RPC] ({peer}) Malformed request: {line!r} (err: {exc})"
+                )
                 continue
 
-            resp = await handle_rpc_request(req, conn_context)
+            resp = await handle_rpc_request(req, conn_context, peer=peer)
             out_bytes = (resp.model_dump_json(exclude_none=True) + "\r\n").encode(
                 "utf-8"
             )
@@ -503,6 +513,17 @@ def create_http_app() -> FastAPI:
         description="FastAPI mock server serving telescope files and mock control plane.",
         version="2.0.0",
     )
+
+    @app.middleware("http")
+    async def log_http_requests(request, call_next):
+        start = time.perf_counter()
+        response = await call_next(request)
+        duration_ms = (time.perf_counter() - start) * 1000
+        client_host = request.client.host if request.client else "unknown"
+        logger.info(
+            f"[HTTP Server] {client_host} - {request.method} {request.url.path} -> {response.status_code} ({duration_ms:.1f}ms)"
+        )
+        return response
 
     # --- Mock Management / Test Control Plane Endpoints ---
     @app.get("/api/mock/state", tags=["Mock Control Plane"])
