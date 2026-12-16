@@ -11,21 +11,10 @@ This repository has two parts:
 - A Seestar S30 on the network, reached through the local `seestar-wormhole` proxy, which must forward the telescope's HTTP port 80 to `127.0.0.1:8080`.
 - Internet access, for name resolution (`plan.resolve_name`) and for the sky map assets loaded from jsDelivr.
 
-## Setup
-
-From the repository root:
-
-```bash
-python3.14 -m venv ~/code/.venv-stars
-~/code/.venv-stars/bin/pip install -r requirements.txt
-```
-
-`observe.py` expects the interpreter at `~/code/.venv-stars/bin/python`.
-
 ## Running observe.py
 
 ```bash
-~/code/.venv-stars/bin/python observe.py --target M31
+uv run python observe.py --target M31
 ```
 
 ### Options
@@ -55,16 +44,16 @@ The observation name is also the folder name on the telescope, so use `--name` o
 
 ```bash
 # New observation with an automatic name
-~/code/.venv-stars/bin/python observe.py -t M31
+uv run python observe.py -t M31
 
 # New observation with a chosen name
-~/code/.venv-stars/bin/python observe.py -t M31 -n m31_autumn_run1
+uv run python observe.py -t M31 -n m31_autumn_run1
 
 # Download files from earlier observations of M31
-~/code/.venv-stars/bin/python observe.py -t M31 -d
+uv run python observe.py -t M31 -d
 
 # Rebuild JPEGs from downloaded FITS files
-~/code/.venv-stars/bin/python observe.py -t M31 -i
+uv run python observe.py -t M31 -i
 ```
 
 Downloaded files are saved under `downloads/`.
