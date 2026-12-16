@@ -58,6 +58,16 @@ uv run python observe.py -t M31 -i
 
 Downloaded files are saved under `downloads/`.
 
+## Testing with the Mock Seestar Server
+
+If you do not have a physical Seestar S30/S50 telescope connected, you can run the mock telescope server, which emulates UDP discovery (port 4720), TCP JSON-RPC control (port 4700), and the HTTP file server (port 8080):
+
+```bash
+uv run python mock_seestar.py
+```
+
+See the module docstring in `mock_seestar.py` for details on the expected Seestar API architecture and protocol specification.
+
 ## Launching the observe/ web app
 
 The page loads `js/targets.json` with `fetch`, which browsers block when the file is opened directly. Serve the `observe/` folder over HTTP:
